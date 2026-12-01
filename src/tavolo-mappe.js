@@ -7,6 +7,14 @@ export function indovinaTipo(s) {
   for (const [t, re] of regole) if (re.test(s)) return t;
   return 'aperto';
 }
+export const TIPI_LUOGO = ['citta', 'villaggio', 'taverna', 'dungeon', 'foresta', 'grotta', 'castello', 'porto', 'aperto', 'interno'];
+// il nome comanda sul tipo proposto dall'IA quando la sua prima parte dice cos'è il posto: "Cimitero di Boscocupo" è all'aperto, non una grotta né un bosco
+export function tipoDaNome(nome, tipo) {
+  const testa = String(nome || '').toLowerCase().split(/\s+(?:di|del|dello|della|dei|degli|delle)\s+|\s+d'/)[0];
+  if (/cimitero|camposanto|radura|prato/.test(testa)) return 'aperto';
+  const t = indovinaTipo(testa);
+  return t !== 'aperto' ? t : TIPI_LUOGO.includes(tipo) ? tipo : indovinaTipo(String(nome || ''));
+}
 export function rng(seme) {
   let h = 1779033703 ^ seme.length;
   for (let i = 0; i < seme.length; i++) { h = Math.imul(h ^ seme.charCodeAt(i), 3432918353); h = h << 13 | h >>> 19; }

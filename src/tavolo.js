@@ -5,7 +5,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { codiceCasuale, sha, stessoPng, testo } from './tavolo-util.js';
 import { INCONTRI_VIAGGIO, dataGioco, STAGIONI, COMPAGNI_ANIMALI, STANZE_BASE, MESTIERI, RICETTE, SEGRETI, senzaRegia, TIPI_EVENTO, TATTICHE, RISERVA, PROMEMORIA, b64url, COPIA, PER_SPETTATORI, SILENZIO, REAZIONI, MAZZO, DIFFICOLTA, LINGUE, SUONI, ATTESA_MASTER, SCENE_EN, COMPAGNI, AVVENTURE, trofei, CATALOGHI, tipoNegozio, prezzoBase, SOGLIE_PX, incontroCasuale, tesoroCasuale, pngCasuale, UMANOIDI, nomeMostro, stagione, tiraFormula, RARI, PX_ANIMALE, cresciAnimale, LIVELLI_BASE, RUNE, TRAPPOLE, nuovoRompicapo, rompicapoGiusto, nuovoTorneo, puntiGiro, cacciaDiRiserva, avventuraValida, SFIDANTI, EVENTI_STAGIONE, giornaleDiRiserva, nomeBase } from './tavolo-dati.js';
 import { chiamaGemini, sintesiVocale, STILE_IMG, STILI_IMG, generaImmagine, chiamaClaude, leggiJSON } from './tavolo-ai.js';
-import { chiaveLuogo, indovinaTipo, W, H, generaLuogo, ARREDI_V, griglia, vicine, percorso, vede, MOVIBILI, celleArea } from './tavolo-mappe.js';
+import { chiaveLuogo, tipoDaNome, W, H, generaLuogo, ARREDI_V, griglia, vicine, percorso, vede, MOVIBILI, celleArea } from './tavolo-mappe.js';
 export * from './tavolo-util.js';
 export * from './tavolo-dati.js';
 export * from './tavolo-ai.js';
@@ -1065,7 +1065,7 @@ ${descr || '(nella foto)'}`;
     }
     if (m.azione === 'diario') return ris((await this.get('diario', [])).slice(-Math.min(200, m.n || 50)).map(d => `${new Date(d.t).toISOString().slice(0, 16)} [${d.tipo}] ${d.testo}`));
     if (m.azione === 'nota') { const mem = await this.get('memoria', ''); await this.put('memoria', `${mem}\nNote di preparazione del master: ${testo(m.testo, 1500)}`.slice(-7000)); return ris({ ok: true }); }
-    if (m.azione === 'prepara_luogo') { const id = chiaveLuogo(testo(m.nome, 60)); if (!await this.get('luogo:' + id)) { const l = generaLuogo(testo(m.nome, 60), m.tipo || indovinaTipo(m.nome), c.creata + ':' + id); await this.put('luogo:' + id, l); const idx = await this.get('luoghi', {}); idx[id] = { nome: l.nome, tipo: l.tipo, prima: Date.now() }; await this.put('luoghi', idx); } return ris({ ok: true, luogo: m.nome }); }
+    if (m.azione === 'prepara_luogo') { const id = chiaveLuogo(testo(m.nome, 60)); if (!await this.get('luogo:' + id)) { const l = generaLuogo(testo(m.nome, 60), tipoDaNome(m.nome, m.tipo), c.creata + ':' + id); await this.put('luogo:' + id, l); const idx = await this.get('luoghi', {}); idx[id] = { nome: l.nome, tipo: l.tipo, prima: Date.now() }; await this.put('luoghi', idx); } return ris({ ok: true, luogo: m.nome }); }
     if (m.azione === 'fazione') { await this.applicaEvento({ tipo: 'fazione', nome: m.nome, descrizione: m.descrizione }); if (m.delta) await this.applicaEvento({ tipo: 'reputazione', fazione: m.nome, delta: m.delta, motivo: m.motivo }); return ris({ ok: true }); }
     return ris({ errore: 'azione sconosciuta' });
   }
@@ -1586,7 +1586,7 @@ ${descr || '(nella foto)'}`;
     let luogo = await this.luogoCon(id);
     const nuovo = !luogo || !luogo.visite; // i luoghi preparati in anticipo (avventure, prepara_luogo) non sono ancora stati visitati
     if (!luogo) {
-      const t = ['citta', 'villaggio', 'taverna', 'dungeon', 'foresta', 'grotta', 'castello', 'porto', 'aperto', 'interno'].includes(tipo) ? tipo : indovinaTipo(nome);
+      const t = tipoDaNome(nome, tipo);
       luogo = generaLuogo(nome, t, c.creata + ':' + id);
       const idx = await this.get('luoghi', {});
       idx[id] = { nome: luogo.nome, tipo: luogo.tipo, prima: Date.now() };
