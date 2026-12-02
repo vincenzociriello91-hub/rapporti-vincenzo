@@ -3,7 +3,7 @@
 // e fa da ponte per la voce (segnalazione WebRTC) e per il master AI (Gemini, chiave solo qui).
 import { DurableObject } from 'cloudflare:workers';
 import { codiceCasuale, sha, stessoPng, testo } from './tavolo-util.js';
-import { INCONTRI_VIAGGIO, dataGioco, STAGIONI, COMPAGNI_ANIMALI, STANZE_BASE, MESTIERI, RICETTE, SEGRETI, senzaRegia, TIPI_EVENTO, TATTICHE, RISERVA, PROMEMORIA, b64url, COPIA, PER_SPETTATORI, SILENZIO, REAZIONI, MAZZO, DIFFICOLTA, LINGUE, SUONI, ATTESA_MASTER, SCENE_EN, COMPAGNI, AVVENTURE, trofei, CATALOGHI, tipoNegozio, prezzoBase, SOGLIE_PX, incontroCasuale, tesoroCasuale, pngCasuale, UMANOIDI, nomeMostro, stagione, tiraFormula, RARI, PX_ANIMALE, cresciAnimale, LIVELLI_BASE, RUNE, TRAPPOLE, nuovoRompicapo, rompicapoGiusto, nuovoTorneo, puntiGiro, cacciaDiRiserva, avventuraValida, SFIDANTI, EVENTI_STAGIONE, giornaleDiRiserva, nomeBase } from './tavolo-dati.js';
+import { INCONTRI_VIAGGIO, dataGioco, STAGIONI, COMPAGNI_ANIMALI, STANZE_BASE, MESTIERI, RICETTE, SEGRETI, senzaRegia, TIPI_EVENTO, lezioneSbagliata, TATTICHE, RISERVA, PROMEMORIA, b64url, COPIA, PER_SPETTATORI, SILENZIO, REAZIONI, MAZZO, DIFFICOLTA, LINGUE, SUONI, ATTESA_MASTER, SCENE_EN, COMPAGNI, AVVENTURE, trofei, CATALOGHI, tipoNegozio, prezzoBase, SOGLIE_PX, incontroCasuale, tesoroCasuale, pngCasuale, UMANOIDI, nomeMostro, stagione, tiraFormula, RARI, PX_ANIMALE, cresciAnimale, LIVELLI_BASE, RUNE, TRAPPOLE, nuovoRompicapo, rompicapoGiusto, nuovoTorneo, puntiGiro, cacciaDiRiserva, avventuraValida, SFIDANTI, EVENTI_STAGIONE, giornaleDiRiserva, nomeBase } from './tavolo-dati.js';
 import { chiamaGemini, sintesiVocale, STILE_IMG, STILI_IMG, generaImmagine, chiamaClaude, leggiJSON } from './tavolo-ai.js';
 import { chiaveLuogo, tipoDaNome, W, H, generaLuogo, ARREDI_V, griglia, vicine, percorso, vede, MOVIBILI, celleArea } from './tavolo-mappe.js';
 export * from './tavolo-util.js';
@@ -296,7 +296,7 @@ Eventi della serata:\n${ev.slice(-120).map(d => `[${d.tipo}] ${d.testo}`).join('
   }
   async lezioniMaster() {
     if (this.cacheManuale && Date.now() - this.cacheManuale.t < 600000) return this.cacheManuale.lezioni;
-    const man = await this.manuale('manuale_leggi'); const lezioni = (man?.lezioni || []).slice(0, 15).map(l => l.testo);
+    const man = await this.manuale('manuale_leggi'); const lezioni = (man?.lezioni || []).filter(l => !lezioneSbagliata(l.testo)).slice(0, 15).map(l => l.testo);
     this.cacheManuale = { t: Date.now(), lezioni }; return lezioni;
   }
   async impara(lezioni, problemi) { if (lezioni?.length || problemi?.length) await this.manuale('manuale_aggiungi', { lezioni, problemi, da: (await this.get('campagna'))?.prova ? 'partita bot' : 'partita' }); }
@@ -1979,7 +1979,7 @@ PRIMA PARTITA: chi gioca non ha mai fatto un gioco di ruolo. Frasi corte, niente
     const narr = testo(out.narrazione, 1500).trim();
     const scelte = (Array.isArray(out.scelte) ? out.scelte : []).map(x => testo(String(x), 80).trim()).filter(Boolean).slice(0, 3); // scelte rapide per chi non sa cosa fare
     await this.put('scelteRapide', scelte);
-    const noti = new Set(TIPI_EVENTO), ignoti = (Array.isArray(out.eventi) ? out.eventi : []).map(e => e?.tipo).filter(t => t && !noti.has(t));
+    const noti = new Set(TIPI_EVENTO), ignoti = (Array.isArray(out.eventi) ? out.eventi : []).map(e => typeof e?.tipo === 'string' ? e.tipo.trim() : '').filter(t => t && !noti.has(t));
     if (ignoti.length) await this.impara([`Usa solo i tipi di evento dell'elenco: "${[...new Set(ignoti)].slice(0, 3).join('", "')}" non esiste.`], []);
     for (const e of (Array.isArray(out.eventi) ? out.eventi.slice(0, 16) : [])) { try { await this.applicaEvento(e); } catch {} }
     const nomePng = testo(out.png, 40).trim();
@@ -1999,6 +1999,7 @@ PRIMA PARTITA: chi gioca non ha mai fatto un gioco di ruolo. Frasi corte, niente
 
   async applicaEvento(e) {
     if (!e || typeof e !== 'object') return;
+    if (typeof e.tipo === 'string') e.tipo = e.tipo.trim(); // " png_ricordo" con lo spazio davanti è lo stesso evento
     const pgMod = async (id, fn, nota) => {
       const p = await this.get('pg:' + id); if (!p) return;
       const primaPf = { pf: p.pf };
