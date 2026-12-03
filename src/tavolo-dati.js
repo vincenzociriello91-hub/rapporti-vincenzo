@@ -191,12 +191,12 @@ export const AVVENTURE = {
   }
 };
 // Trofei della serata: a chi ha il numero più alto in ogni voce (almeno 1)
-export const TROFEI = [['critici', 'Mano d\'oro', n => n === 1 ? '1 colpo critico' : `${n} colpi critici`], ['fallimenti', 'Nato sotto una cattiva stella', n => n === 1 ? '1 fallimento critico' : `${n} fallimenti critici`], ['danniSubiti', 'Muro vivente', n => n === 1 ? '1 danno incassato' : `${n} danni incassati`], ['cadute', 'Bacio del pavimento', n => n === 1 ? 'a terra una volta' : `a terra ${n} volte`], ['cure', 'Pellaccia', n => n === 1 ? '1 punto ferita recuperato' : `${n} punti ferita recuperati`], ['speso', 'Spendaccione', n => n === 1 ? '1 moneta spesa' : `${n} monete spese`], ['tiri', 'Lanciatore instancabile', n => n === 1 ? '1 dado tirato' : `${n} dadi tirati`]];
+export const TROFEI = [['critici', 'Mano d\'oro', n => n === 1 ? '1 colpo critico' : `${n} colpi critici`], ['fallimenti', 'Nato sotto una cattiva stella', n => n === 1 ? '1 fallimento critico' : `${n} fallimenti critici`], ['danniSubiti', 'Muro vivente', n => n === 1 ? '1 danno incassato' : `${n} danni incassati`], ['cadute', 'Bacio del pavimento', n => n === 1 ? 'a terra una volta' : `a terra ${n} volte`], ['cure', 'Pellaccia', n => n === 1 ? '1 punto ferita recuperato' : `${n} punti ferita recuperati`], ['speso', 'Spendaccione', n => n === 1 ? '1 moneta spesa' : `${n} monete spese`], ['tiri', 'Lanciatore instancabile', n => n === 1 ? '1 dado tirato' : `${n} dadi tirati`, 10]]; // il quarto valore: quanti ne servono (un dado solo non fa un «instancabile»)
 export function trofei(s, nomi) {
   const out = [];
-  for (const [campo, titolo, motivo] of TROFEI) {
+  for (const [campo, titolo, motivo, minimo = 1] of TROFEI) {
     const [chi, v] = Object.entries(s || {}).filter(([id]) => id !== 'gruppo').map(([id, o]) => [id, o[campo] || 0]).sort((a, b) => b[1] - a[1])[0] || [];
-    if (chi && v > 0) out.push({ titolo, chi: nomi[chi] || chi, motivo: motivo(v) });
+    if (chi && v >= minimo) out.push({ titolo, chi: nomi[chi] || chi, motivo: motivo(v) });
   }
   return out;
 }
