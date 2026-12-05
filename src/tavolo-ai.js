@@ -12,13 +12,13 @@ export async function chiamaGemini(env, corpo, leggero, attesa = 30000) { // att
   const LITE = ['gemini-flash-lite-latest', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-2.5-flash-lite'], FLASH = ['gemini-flash-latest', 'gemini-3.5-flash', 'gemini-3-flash-preview', 'gemini-2.5-flash'];
   const buono = BUONI[leggero ? 'lite' : 'pieno'], recente = buono && Date.now() - buono.t < 600000 ? [buono.modello] : [];
   const modelli = [...new Set(leggero ? [...recente, ...LITE, ...FLASH] : [...recente, env.GEMINI_MODEL || 'gemini-flash-latest', ...FLASH, ...LITE])];
-  let r, peggiore = null; const inizio = Date.now(), tentativi = [];
+  let r, peggiore = null; const inizio = Date.now(), tentativi = [], scadenza = inizio + attesa * 2 + 10000; // tempo massimo per tutto il turno: poi parlano le battute di riserva
   const sani = modelli.filter(m => !(MALI[m] > Date.now()));
   for (const modello of sani.length ? sani : modelli) {
     const url = `${env.GEMINI_BASE || 'https://generativelanguage.googleapis.com'}/v1beta/models/${encodeURIComponent(modello)}:generateContent?key=${encodeURIComponent(env.GEMINI_KEY)}`;
     // un modello che pensa troppo a lungo (fino a 524 dopo 100 s) blocca il turno: dopo 30 s si passa al successivo
-    if (Date.now() - inizio > attesa * 2 + 10000) break;
-    const invia = c => { const t = Date.now(); return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(c), signal: AbortSignal.timeout(attesa) }).catch(() => new Response('{}', { status: 504 })).then(x => { tentativi.push({ modello, ms: Date.now() - t, stato: x.status, pensiero: c.generationConfig?.thinkingConfig ? JSON.stringify(c.generationConfig.thinkingConfig) : 'pieno' }); return x; }); };
+    if (Date.now() >= scadenza) break;
+    const invia = c => { const t = Date.now(); return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(c), signal: AbortSignal.timeout(Math.max(1, Math.min(attesa, scadenza - t))) }).catch(() => new Response('{}', { status: 504 })).then(x => { tentativi.push({ modello, ms: Date.now() - t, stato: x.status, pensiero: c.generationConfig?.thinkingConfig ? JSON.stringify(c.generationConfig.thinkingConfig) : 'pieno' }); return x; }); };
     r = await invia({ ...corpo, generationConfig: { ...corpo.generationConfig, thinkingConfig: { thinkingBudget: 0 } } });
     // Gemini 3 non accetta thinkingBudget 0: si prova il ragionamento minimo prima di quello pieno (lento, ~24 s per turno)
     if (r.status === 400) r = await invia({ ...corpo, generationConfig: { ...corpo.generationConfig, thinkingConfig: { thinkingLevel: 'minimal' } } });
