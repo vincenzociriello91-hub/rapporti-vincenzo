@@ -1922,7 +1922,7 @@ Eventi possibili (solo se accadono davvero):
 {"tipo":"nemico","nome":"Goblin","x":n,"y":n,"pf":7,"ca":15} (segnalino sulla mappa, griglia ${W}x${H})
 {"tipo":"combattimento","azione":"inizia|prossimo|fine"} (inizia quando scoppia uno scontro: l'app tira l'iniziativa e gestisce i turni; "prossimo" quando un PNG o nemico ha finito il suo turno; "fine" quando lo scontro è finito)
 {"tipo":"danno_nemico","nemico":"<id del segnalino>","quantita":n}
-{"tipo":"png","nome":"Oste Bruno","x":n,"y":n} (mette sulla mappa un personaggio non giocante che è in scena; con "via":true lo toglie quando se ne va)
+{"tipo":"png","nome":"Oste Bruno","x":n,"y":n} (mette sulla mappa un personaggio non giocante che è in scena; con "via":true lo toglie quando se ne va; chi è in png_sulla_mappa c'è già: se dai un nome a una figura senza nome, come l'oste dietro il bancone, scrivi il nome con il mestiere, per esempio "Tobia l'oste", così resta una figura sola)
 {"tipo":"bottino","oro":n,"oggetti":["..."]} (va nel tesoro comune del gruppo)
 {"tipo":"fazione","nome":"Gilda dei Ladri","descrizione":"..."} (nuova fazione) e {"tipo":"reputazione","fazione":"...","delta":n,"motivo":"..."} (da -100 a +100: i PNG delle fazioni trattano il gruppo di conseguenza)
 {"tipo":"tempo","giorni":n,"ora":0-23,"stagione":"primavera|estate|autunno|inverno","meteo":"sereno|nuvoloso|pioggia|temporale|neve|nebbia"} (quando passa il tempo o cambia il tempo atmosferico: la mappa mostra luce del giorno, notte, ombre del sole, pioggia, neve e nebbia; tieni coerenti ora e meteo con la narrazione)
@@ -1951,6 +1951,7 @@ PRIMA PARTITA: chi gioca non ha mai fatto un gioco di ruolo. Frasi corte, niente
       luoghi_conosciuti: Object.values(luoghi).map(l => l.nome),
       personaggi: pgs,
       nemici_sulla_mappa: Object.entries(await this.get('segnalini', {})).filter(([, s2]) => s2.tipo === 'nemico').map(([id, s2]) => ({ id, nome: s2.nome, x: s2.x, y: s2.y, pf: s2.pf, ca: s2.ca })),
+      png_sulla_mappa: Object.values(await this.get('segnalini', {})).filter(s2 => s2.tipo === 'png').map(s2 => ({ nome: s2.nome, x: s2.x, y: s2.y, senza_nome: s2.nome === 'Oste' || undefined })), // giro del 06/12/2026: «Oste» e «Tobia» erano due figure per lo stesso oste
       combattimento: await this.get('combattimento', null),
       tesoro_del_gruppo: await this.get('gruppo', null),
       stagione_reale: stagione(),
@@ -2155,7 +2156,9 @@ Rispondi SOLO JSON: {"png":[{"nome":"...","novita":"una frase","legame":{"con":"
     const memoria = await this.get('memoria', '');
     const diario = await this.get('diario', []);
     const COME = { completo: 'un riassunto completo di massimo 220 parole, in ordine di tempo, fedele ai fatti', cantastorie: 'un riassunto di massimo 110 parole nello stile di un cantastorie di piazza, con qualche rima e un tono epico', breve: 'un "Nella puntata precedente..." di massimo 90 parole' };
-    const r = await this.g({ contents: [{ parts: [{ text: `Sei il narratore di una campagna di D&D. Scrivi in italiano ${COME[formato] || COME.breve}, da leggere ad alta voce (solo il testo da dire: niente indicazioni di tono, niente asterischi o titoli). Racconta solo cose successe davvero nella campagna: non inventare niente. Basati su:\n${memoria}\n${diario.slice(-30).map(d => d.testo).join('\n')}` }] }], generationConfig: { temperature: 0.7 } }, 'riassunto');
+    // chi gioca chi: nel diario c'è il nome del giocatore («Vincenzo: mette 900 monete»), nel racconto va il personaggio (giro del 06/12/2026)
+    const chi = []; for (const [id, mm] of Object.entries(await this.get('membri', {}))) { const p = mm.ruolo === 'giocatore' && await this.get('pg:' + id); if (p?.nome && p.nome !== mm.nome) chi.push(`${mm.nome} gioca ${p.nome}`); }
+    const r = await this.g({ contents: [{ parts: [{ text: `Sei il narratore di una campagna di D&D. Scrivi in italiano ${COME[formato] || COME.breve}, da leggere ad alta voce (solo il testo da dire: niente indicazioni di tono, niente asterischi o titoli). Racconta solo cose successe davvero nella campagna: non inventare niente.${chi.length ? ` Chiama i personaggi con il loro nome, mai con quello di chi li gioca (${chi.join('; ')}).` : ''} Basati su:\n${memoria}\n${diario.slice(-30).map(d => d.testo).join('\n')}` }] }], generationConfig: { temperature: 0.7 } }, 'riassunto');
     if (!r.ok) return this.invia(ws, { t: 'errore', msg: 'riassunto non disponibile' });
     const j = await r.json();
     const t = j.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim();
